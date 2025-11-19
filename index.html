@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boy Driving Lamborghini</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #87CEEB 0%, #E0F6FF 100%);
+        }
+
+        #canvas {
+            display: block;
+            margin: 0 auto;
+            background: linear-gradient(to bottom, #87CEEB 0%, #E0F6FF 70%, #90EE90 70%, #228B22 100%);
+        }
+
+        .controls {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            z-index: 10;
+        }
+
+        button {
+            background: #FF6B6B;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin: 0 5px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #FF5252;
+        }
+
+        button.recording {
+            background: #4CAF50;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .info {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 20px;
+            border-radius: 5px;
+            font-size: 14px;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="controls">
+        <button id="startBtn">Start Animation</button>
+        <button id="recordBtn">Record Video</button>
+        <button id="downloadBtn" style="display:none;">Download Video</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <div class="info">
+        Click "Start Animation" to see the boy driving the Lamborghini! Use "Record Video" to capture it.
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = 1200;
+        canvas.height = 600;
+
+        let animationId;
+        let isAnimating = false;
+        let carX = -300;
+        let wheelRotation = 0;
+        let cloudOffset = 0;
+        let roadOffset = 0;
+
+        // Recording variables
+        let mediaRecorder;
+        let recordedChunks = [];
+        let isRecording = false;
+
+        // Cloud positions
+        const clouds = [
+            { x: 100, y: 80, size: 60 },
+            { x: 400, y: 120, size: 80 },
+            { x: 700, y: 60, size: 70 },
+            { x: 1000, y: 100, size: 65 }
+        ];
+
+        function drawSun() {
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.arc(1000, 100, 50, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Sun rays
+            ctx.strokeStyle = '#FFD700';
+            ctx.lineWidth = 3;
+            for (let i = 0; i < 12; i++) {
+                const angle = (i * 30) * Math.PI / 180;
+                ctx.beginPath();
+                ctx.moveTo(1000 + Math.cos(angle) * 60, 100 + Math.sin(angle) * 60);
+                ctx.lineTo(1000 + Math.cos(angle) * 80, 100 + Math.sin(angle) * 80);
+                ctx.stroke();
+            }
+        }
+
+        function drawCloud(x, y, size) {
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(x, y, size * 0.5, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.4, y, size * 0.4, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.8, y, size * 0.5, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.4, y - size * 0.3, size * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawRoad() {
+            // Road
+            ctx.fillStyle = '#333';
+            ctx.fillRect(0, 420, canvas.width, 180);
+
+            // Road lines
+            ctx.strokeStyle = '#FFD700';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([30, 20]);
+            ctx.beginPath();
+            ctx.moveTo(roadOffset, 510);
+            ctx.lineTo(canvas.width + roadOffset, 510);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        function drawBoy(x, y) {
+            // Head
+            ctx.fillStyle = '#FFD4A3';
+            ctx.beginPath();
+            ctx.arc(x, y, 25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Hair
+            ctx.fillStyle = '#4A2C2A';
+            ctx.beginPath();
+            ctx.arc(x, y - 5, 25, Math.PI, Math.PI * 2);
+            ctx.fill();
+
+            // Eyes
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(x - 8, y - 3, 3, 0, Math.PI * 2);
+            ctx.arc(x + 8, y - 3, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Smile
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y + 5, 12, 0, Math.PI);
+            ctx.stroke();
+
+            // Body
+            ctx.fillStyle = '#4169E1';
+            ctx.fillRect(x - 15, y + 25, 30, 35);
+
+            // Arms
+            ctx.strokeStyle = '#4169E1';
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.moveTo(x - 15, y + 30);
+            ctx.lineTo(x - 35, y + 45);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(x + 15, y + 30);
+            ctx.lineTo(x + 35, y + 40);
+            ctx.stroke();
+
+            // Hands on wheel
+            ctx.fillStyle = '#FFD4A3';
+            ctx.beginPath();
+            ctx.arc(x - 35, y + 45, 6, 0, Math.PI * 2);
+            ctx.arc(x + 35, y + 40, 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawLamborghini(x, y) {
+            // Shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.ellipse(x + 100, y + 85, 120, 20, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Car body - main
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.moveTo(x + 50, y + 60);
+            ctx.lineTo(x + 90, y + 20);
+            ctx.lineTo(x + 140, y + 20);
+            ctx.lineTo(x + 180, y + 60);
+            ctx.lineTo(x + 230, y + 60);
+            ctx.lineTo(x + 240, y + 70);
+            ctx.lineTo(x + 30, y + 70);
+            ctx.closePath();
+            ctx.fill();
+
+            // Car body - lower
+            ctx.fillStyle = '#FFA500';
+            ctx.fillRect(x + 20, y + 70, 230, 15);
+
+            // Windshield
+            ctx.fillStyle = 'rgba(100, 180, 255, 0.6)';
+            ctx.beginPath();
+            ctx.moveTo(x + 95, y + 25);
+            ctx.lineTo(x + 135, y + 25);
+            ctx.lineTo(x + 170, y + 60);
+            ctx.lineTo(x + 100, y + 60);
+            ctx.closePath();
+            ctx.fill();
+
+            // Windows
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Wheels
+            drawWheel(x + 60, y + 75);
+            drawWheel(x + 190, y + 75);
+
+            // Headlights
+            ctx.fillStyle = '#FFF';
+            ctx.fillRect(x + 235, y + 65, 8, 8);
+
+            // Details
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x + 50, y + 60);
+            ctx.lineTo(x + 230, y + 60);
+            ctx.stroke();
+
+            // Door line
+            ctx.beginPath();
+            ctx.moveTo(x + 140, y + 30);
+            ctx.lineTo(x + 140, y + 70);
+            ctx.stroke();
+
+            // Boy in car
+            drawBoy(x + 115, y + 35);
+        }
+
+        function drawWheel(x, y) {
+            // Outer tire
+            ctx.fillStyle = '#1a1a1a';
+            ctx.beginPath();
+            ctx.arc(x, y, 18, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Rim
+            ctx.fillStyle = '#C0C0C0';
+            ctx.beginPath();
+            ctx.arc(x, y, 12, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Spokes
+            ctx.strokeStyle = '#808080';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 5; i++) {
+                const angle = (i * 72 + wheelRotation) * Math.PI / 180;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x + Math.cos(angle) * 10, y + Math.sin(angle) * 10);
+                ctx.stroke();
+            }
+        }
+
+        function drawTrees() {
+            const treePositions = [
+                { x: 100, y: 380 },
+                { x: 300, y: 370 },
+                { x: 550, y: 375 },
+                { x: 800, y: 380 },
+                { x: 1050, y: 370 }
+            ];
+
+            treePositions.forEach(pos => {
+                // Trunk
+                ctx.fillStyle = '#8B4513';
+                ctx.fillRect(pos.x - 10, pos.y, 20, 40);
+
+                // Foliage
+                ctx.fillStyle = '#228B22';
+                ctx.beginPath();
+                ctx.moveTo(pos.x, pos.y - 30);
+                ctx.lineTo(pos.x - 30, pos.y);
+                ctx.lineTo(pos.x + 30, pos.y);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(pos.x, pos.y - 20);
+                ctx.lineTo(pos.x - 25, pos.y + 10);
+                ctx.lineTo(pos.x + 25, pos.y + 10);
+                ctx.closePath();
+                ctx.fill();
+            });
+        }
+
+        function animate() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw sky gradient
+            const skyGradient = ctx.createLinearGradient(0, 0, 0, 420);
+            skyGradient.addColorStop(0, '#87CEEB');
+            skyGradient.addColorStop(1, '#E0F6FF');
+            ctx.fillStyle = skyGradient;
+            ctx.fillRect(0, 0, canvas.width, 420);
+
+            // Draw grass
+            const grassGradient = ctx.createLinearGradient(0, 420, 0, canvas.height);
+            grassGradient.addColorStop(0, '#90EE90');
+            grassGradient.addColorStop(1, '#228B22');
+            ctx.fillStyle = grassGradient;
+            ctx.fillRect(0, 420, canvas.width, canvas.height - 420);
+
+            // Draw sun
+            drawSun();
+
+            // Draw clouds
+            clouds.forEach(cloud => {
+                drawCloud(cloud.x + cloudOffset, cloud.y, cloud.size);
+            });
+
+            // Draw trees
+            drawTrees();
+
+            // Draw road
+            drawRoad();
+
+            // Draw Lamborghini with boy
+            drawLamborghini(carX, 350);
+
+            // Update positions
+            carX += 4;
+            wheelRotation += 15;
+            cloudOffset -= 0.5;
+            roadOffset -= 8;
+
+            // Reset clouds
+            if (cloudOffset < -canvas.width) {
+                cloudOffset = 0;
+            }
+
+            // Reset road lines
+            if (roadOffset < -50) {
+                roadOffset = 0;
+            }
+
+            // Reset car position
+            if (carX > canvas.width + 100) {
+                carX = -300;
+            }
+
+            if (isAnimating) {
+                animationId = requestAnimationFrame(animate);
+            }
+        }
+
+        // Controls
+        document.getElementById('startBtn').addEventListener('click', function() {
+            if (!isAnimating) {
+                isAnimating = true;
+                this.textContent = 'Stop Animation';
+                animate();
+            } else {
+                isAnimating = false;
+                this.textContent = 'Start Animation';
+                cancelAnimationFrame(animationId);
+            }
+        });
+
+        document.getElementById('recordBtn').addEventListener('click', async function() {
+            if (!isRecording) {
+                // Start recording
+                const stream = canvas.captureStream(30);
+                mediaRecorder = new MediaRecorder(stream, {
+                    mimeType: 'video/webm;codecs=vp9',
+                    videoBitsPerSecond: 2500000
+                });
+
+                recordedChunks = [];
+
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) {
+                        recordedChunks.push(e.data);
+                    }
+                };
+
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+
+                    const downloadBtn = document.getElementById('downloadBtn');
+                    downloadBtn.style.display = 'inline-block';
+                    downloadBtn.onclick = () => {
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'boy-driving-lamborghini.webm';
+                        a.click();
+                    };
+                };
+
+                mediaRecorder.start();
+                isRecording = true;
+                this.textContent = 'Stop Recording';
+                this.classList.add('recording');
+
+                if (!isAnimating) {
+                    document.getElementById('startBtn').click();
+                }
+            } else {
+                // Stop recording
+                mediaRecorder.stop();
+                isRecording = false;
+                this.textContent = 'Record Video';
+                this.classList.remove('recording');
+            }
+        });
+
+        // Start animation automatically
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                document.getElementById('startBtn').click();
+            }, 500);
+        });
+    </script>
+</body>
+</html>
